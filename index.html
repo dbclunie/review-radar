@@ -526,7 +526,7 @@ body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-
     </svg>
   </div>
   <span tabindex="0" style="font-family:'Special Elite',monospace;font-size:1.1em;color:var(--header-text);white-space:nowrap;cursor:pointer" onclick="openStreakCalendar()">Review Radar</span>
-  <span tabindex="0" style="font-size:0.75em;color:var(--header-accent);text-align:right;cursor:pointer" onclick="openChangelog()">v3.32</span>
+  <span tabindex="0" style="font-size:0.75em;color:var(--header-accent);text-align:right;cursor:pointer" onclick="openChangelog()">v3.33</span>
 </div>
 
 <!-- FIRST-RUN WELCOME -->
@@ -3682,6 +3682,9 @@ function closeAchievementsPage(){
 }
 // ── CHANGELOG ─────────────────────────────────────────────────────────────
 const CHANGELOG=[
+{v:'3.33',notes:[
+  'lunche munche \u2014 a review sent to lunche munche now becomes a post on lunchemunche.com right away, laid out like your earlier review radar posts. it carries your stars, the place\u2019s address and up to 6 photos'
+]},
 {v:'3.32',notes:[
   'lunche munche \u2014 reviews sent to lunche munche now also carry the category and each score, so they can become blog post drafts on lunchemunche.com'
 ]},
@@ -7119,8 +7122,8 @@ async function lmPost(body){
 }
 // First photo of the review, redrawn as a plain JPEG (max 1600px). Redrawing drops
 // the camera's hidden data, including where the photo was taken.
-async function lmPhoto(rec){
-  const u=(rec.photoDataUrls&&rec.photoDataUrls[0])||rec.photoDataUrl;
+async function lmPhoto(rec,i){
+  const u=(rec.photoDataUrls&&rec.photoDataUrls[i||0])||(!i&&rec.photoDataUrl);
   if(!u||!/^data:image\//.test(u)) return null;
   try{
     const img=await new Promise((ok,bad)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=bad;i.src=u;});
@@ -7132,6 +7135,12 @@ async function lmPhoto(rec){
     return /^data:image\/jpeg;base64,/.test(out)?out:null;
   }catch(e){ return null; }
 }
+// Up to 6 photos for the blog post (each redrawn the same way, so no hidden location data).
+async function lmPhotos(rec){
+  const n=Math.min(6,(rec.photoDataUrls||[]).length||(rec.photoDataUrl?1:0)), out=[];
+  for(let i=0;i<n;i++){ const p=await lmPhoto(rec,i); if(p) out.push(p); }
+  return out;
+}
 async function lmSend(id,quiet){
   const rec=savedReviews.find(r=>r.id===id);
   if(!lmWants(rec)) { lmSetPending(lmPendingIds().filter(x=>x!==id)); return; }
@@ -7140,7 +7149,8 @@ async function lmSend(id,quiet){
     const j=await lmPost({id:rec.id,ts:rec.completedAt||rec.ts,item:rec.item,lat:loc?loc.lat:null,lng:loc?loc.lng:null,
       note:rec.note||'',grade:rec.grade||'',total:rec.total!=null?rec.total:null,max:rec.max||null,
       cat:rec.catLabel||'',axes:rec.scores&&typeof rec.scores==='object'?rec.scores:null,
-      photo:await lmPhoto(rec)});
+      stars:rec.stars&&rec.curStars?rec.curStars:null,address:loc&&loc.address?String(loc.address):'',
+      photo:await lmPhoto(rec),photos:await lmPhotos(rec)});
     lmSetPending(lmPendingIds().filter(x=>x!==id));
     lmMarkSent(id);
     if(!quiet) showPrefillHint(j.matched?'sent to Lunche Munche: '+j.name:'sent to your Lunche Munche inbox tab');
