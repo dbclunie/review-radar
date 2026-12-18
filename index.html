@@ -526,7 +526,7 @@ body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-
     </svg>
   </div>
   <span tabindex="0" style="font-family:'Special Elite',monospace;font-size:1.1em;color:var(--header-text);white-space:nowrap;cursor:pointer" onclick="openStreakCalendar()">Review Radar</span>
-  <span tabindex="0" style="font-size:0.75em;color:var(--header-accent);text-align:right;cursor:pointer" onclick="openChangelog()">v3.28</span>
+  <span tabindex="0" style="font-size:0.75em;color:var(--header-accent);text-align:right;cursor:pointer" onclick="openChangelog()">v3.29</span>
 </div>
 
 <!-- FIRST-RUN WELCOME -->
@@ -1128,6 +1128,14 @@ body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-
     <div style="color:var(--text-2);font-size:0.78em;text-align:center;margin-bottom:6px;line-height:1.5">everything lives on this device only. export a backup so you never lose it.</div>
     <div id="last-backup-line" style="text-align:center;font-size:0.72em;margin-bottom:14px"></div>
 
+    <div tabindex="0" style="display:flex;align-items:center;gap:10px;background:var(--surface-2);border:0.5px solid var(--border-2);border-radius:6px;padding:10px;margin-bottom:10px;cursor:pointer" onclick="openLmModal()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      <div>
+        <div style="color:var(--text);font-size:0.85em">Lunche Munche link</div>
+        <div id="lm-row-sub" style="color:var(--text-4);font-size:0.68em">off</div>
+      </div>
+    </div>
+
     <div tabindex="0" id="backup-export-btn" style="display:flex;align-items:center;gap:10px;background:var(--surface-2);border:0.5px solid var(--border-2);border-radius:6px;padding:10px;margin-bottom:10px;cursor:pointer" onclick="exportBackup()">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
       <div>
@@ -1192,6 +1200,20 @@ body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-
     </div>
     <div style="text-align:center;font-size:0.62em;color:var(--text-5);margin-top:4px">© 2026 David Clunie. All rights reserved.</div>
     <div tabindex="0" style="text-align:center;padding:10px;color:var(--text-4);font-size:0.8em;margin-top:14px;cursor:pointer" onclick="closeBackupModal()">close</div>
+  </div>
+</div>
+
+<!-- LUNCHE MUNCHE LINK MODAL -->
+<div id="lm-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:460;align-items:center;justify-content:center;padding:20px">
+  <div style="background:var(--surface);border:0.5px solid var(--border-2);border-radius:10px;padding:20px;max-width:320px;width:100%">
+    <div style="color:var(--text);font-size:1.05em;font-weight:bold;text-align:center;margin-bottom:4px">Lunche Munche link</div>
+    <div style="color:var(--text-2);font-size:0.78em;text-align:center;margin-bottom:8px;line-height:1.5">finished reviews in a restaurant or food category also mark the place visited in your Lunche Munche sheet, with the date, note and grade.</div>
+    <div id="lm-status" style="text-align:center;font-size:0.72em;color:var(--accent);margin-bottom:10px"></div>
+    <input id="lm-code-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="paste your connection link or code" style="width:100%;box-sizing:border-box;background:var(--surface-2);border:0.5px solid var(--border-2);border-radius:6px;padding:8px;color:var(--text);font-family:'Special Elite',monospace;font-size:0.78em">
+    <div id="lm-msg" style="font-size:0.7em;color:var(--text-3);text-align:center;min-height:1.2em;margin:6px 0"></div>
+    <div tabindex="0" class="btn" style="text-align:center" onclick="saveLmCode()">connect</div>
+    <div tabindex="0" id="lm-disconnect" style="display:none;text-align:center;padding:8px;color:var(--bad);font-size:0.78em;cursor:pointer" onclick="disconnectLm()">disconnect</div>
+    <div tabindex="0" style="text-align:center;padding:10px;color:var(--text-4);font-size:0.8em;margin-top:4px;cursor:pointer" onclick="closeLmModal()">close</div>
   </div>
 </div>
 
@@ -2226,6 +2248,7 @@ function pickCat(cat){
   document.getElementById('dup-item-hint').innerHTML='';
   document.getElementById('item-photo-badge').style.display='none';
   showScreen('s-item');
+  consumeLinkPrefill();
 }
 
 // ── EDIT AN EXISTING SAVED REVIEW ───────────────────────────────────────
@@ -2472,6 +2495,7 @@ function persistCurrentNoteToRecord(){
   if(!rec) return;
   rec.note=(curCat&&curCat.useNote&&curNote)?curNote:null;
   saveSavedReviews(savedReviews);
+  lmQueue(id);
 }
 
 function renderConfirm(){
@@ -2555,6 +2579,8 @@ function renderConfirm(){
   } else {
     recordCurrentReview(cat,ap,ast);
   }
+
+  lmQueue(completingPendingId||editingReviewId||currentReviewId);
 
   dialIdx=0;
   showScreen('s-confirm');
@@ -3650,6 +3676,14 @@ function closeAchievementsPage(){
 }
 // ── CHANGELOG ─────────────────────────────────────────────────────────────
 const CHANGELOG=[
+{v:'3.29',notes:[
+  'lunche munche link \u2014 open your private lunch site link once to connect it, then reviews you save are sent to your lunch list automatically (grade, score, last visited, dish note)',
+  'lunche munche \u2014 your first photo of the review goes with it (location data removed), so the lunch site shows your own photo before any web photo',
+  'reviews that can\'t send right away are queued and retried, and you can disconnect it in settings',
+  'blip nearby restaurants \u2014 inside your lunche munche areas (94080 and 95110, 10 mi) blip now uses your own lunch list first, so no web search and no flaky loading',
+  'blip \u2014 places marked closed in your lunch list never show up, even in web results',
+  'blip \u2014 outside your areas the web search tries 4 map servers before giving up, and falls back to your last search nearby'
+]},
 {v:'3.28',notes:[
   'location entry now has two modes: search by name (existing) and enter address (new)',
   'address mode: type the business name yourself and a street address to geocode \u2014 solves new businesses not yet on the map, and multiple places in the same building like food courts',
@@ -4265,6 +4299,46 @@ async function blipGetUserLocation(){
   });
 }
 
+const BLIP_OVERPASS_HOSTS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+function blipNormName(s){ return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim(); }
+// Your Lunche Munche list (via your lunch sheet), when the link is set up. Closed places never come back.
+async function blipFetchListPlaces(lat,lon,radiusMi){
+  const c=lmCfg(); if(!c) return null;
+  const u=`${c.url}?action=places&token=${encodeURIComponent(c.token)}&lat=${lat.toFixed(5)}&lng=${lon.toFixed(5)}&mi=${radiusMi}`;
+  const resp=await Promise.race([
+    fetch(u),
+    new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),12000))
+  ]);
+  const j=await resp.json();
+  if(!j.ok) throw new Error(j.error||'list failed');
+  const typeOf=cu=>/caf|coffee|tea|boba/i.test(cu)?'cafe':/fast food/i.test(cu)?'fast_food':'restaurant';
+  const places=(j.places||[]).map(p=>({
+    id:'lm:'+p.area+':'+blipNormName(p.name).replace(/ /g,'-')+':'+p.lat+','+p.lng,
+    name:p.name, type:typeOf(p.cuisine||''), address:p.address||'', cuisine:(p.cuisine||'').toLowerCase(),
+    lat:p.lat, lon:p.lng, distM:haversineM(lat,lon,p.lat,p.lng), fromList:true
+  })).sort((a,b)=>a.distM-b.distM);
+  return {covered:!!j.covered, places, closed:j.closed||[]};
+}
+function blipDropClosed(places,closed){
+  if(!closed||!closed.length) return places;
+  return places.filter(p=>!closed.some(c=>blipNormName(c.name)===blipNormName(p.name) && haversineM(p.lat,p.lon,c.lat,c.lng)<300));
+}
+function blipMergeLists(web,list){
+  const out=list.slice();
+  web.forEach(w=>{ if(!list.some(l=>blipNormName(l.name)===blipNormName(w.name) && haversineM(l.lat,l.lon,w.lat,w.lon)<200)) out.push(w); });
+  return out.sort((a,b)=>(a.distM||0)-(b.distM||0));
+}
+function blipSaveLast(lat,lon,radiusMi,places){
+  try{ localStorage.setItem('rr_blip_last',JSON.stringify({lat,lon,radiusMi,ts:Date.now(),places:places.slice(0,200)})); }catch(e){}
+}
+function blipLoadLast(lat,lon,radiusMi){
+  try{
+    const c=JSON.parse(localStorage.getItem('rr_blip_last')||'null');
+    if(!c||c.radiusMi!==radiusMi||Date.now()-c.ts>7*864e5||haversineM(lat,lon,c.lat,c.lon)>800) return null;
+    return c.places.map(p=>({...p,distM:haversineM(lat,lon,p.lat,p.lon)})).sort((a,b)=>a.distM-b.distM);
+  }catch(e){ return null; }
+}
+
 async function blipFetchNearbyPlaces(lat,lon,radiusM){
   // Overpass API query for amenity=restaurant|cafe|fast_food|food_court|bar within radius
   const q=`[out:json][timeout:15];
@@ -4273,13 +4347,19 @@ async function blipFetchNearbyPlaces(lat,lon,radiusM){
   way["amenity"~"^(restaurant|cafe|fast_food|food_court|bar)$"](around:${Math.round(radiusM)},${lat},${lon});
 );
 out center 80;`;
-  const url=`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(q)}`;
-  const resp=await Promise.race([
-    fetch(url),
-    new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),15000))
-  ]);
-  if(!resp.ok) throw new Error('Overpass HTTP '+resp.status);
-  const data=await resp.json();
+  let data=null, lastErr=null;
+  for(const host of BLIP_OVERPASS_HOSTS){
+    try{
+      const resp=await Promise.race([
+        fetch(`${host}?data=${encodeURIComponent(q)}`),
+        new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),12000))
+      ]);
+      if(!resp.ok) throw new Error('Overpass HTTP '+resp.status);
+      data=await resp.json();
+      break;
+    }catch(e){ lastErr=e; console.warn('Blip: map server failed',host,e); }
+  }
+  if(!data) throw lastErr||new Error('no map server');
   return (data.elements||[]).map(el=>{
     const lat2=el.lat||(el.center&&el.center.lat);
     const lon2=el.lon||(el.center&&el.center.lon);
@@ -4309,14 +4389,28 @@ async function blipRebuildNearbyPlaces(){
   }
   result.innerHTML=`<div style="color:var(--text-4);font-size:0.75em">searching nearby…</div>`;
   try{
-    const places=await blipFetchNearbyPlaces(blipUserLat,blipUserLon,radiusM);
+    const radiusMi=blipCurrentRadiusMiles();
+    let list=null, places=null, src='';
+    try{ list=await blipFetchListPlaces(blipUserLat,blipUserLon,radiusMi); }catch(e){ console.warn('Blip: lunch list failed',e); }
+    if(list&&list.covered){ places=list.places; src='your lunch list'; }
+    else{
+      try{
+        const web=blipDropClosed(await blipFetchNearbyPlaces(blipUserLat,blipUserLon,radiusM),list&&list.closed);
+        places=list&&list.places.length?blipMergeLists(web,list.places):web;
+        src=list&&list.places.length?'your lunch list + map':'map';
+        blipSaveLast(blipUserLat,blipUserLon,radiusMi,places);
+      }catch(e){
+        if(list&&list.places.length){ places=list.places; src='your lunch list'; }
+        else{ places=blipLoadLast(blipUserLat,blipUserLon,radiusMi); src='last search'; if(!places) throw e; }
+      }
+    }
     blipNearbyPlaces=places.filter(p=>
       !blipExcludedThisSession.has(p.id) && blipTagsMatchPlace(p)
     );
     blipPool=blipNearbyPlaces;
     blipHeat=blipPool.map(()=>0);
     document.getElementById('blip-hdr-count').textContent=blipPool.length+' options';
-    result.innerHTML=`<div style="color:var(--text-4);font-size:0.75em">${blipPool.length} restaurants within ${blipCurrentRadiusMiles()} miles</div>`;
+    result.innerHTML=`<div style="color:var(--text-4);font-size:0.75em">${blipPool.length} restaurants within ${blipCurrentRadiusMiles()} miles · from ${src}</div>`;
     blipDraw(false,null);
   }catch(e){
     console.error('Blip Overpass fetch error:',e);
@@ -6918,6 +7012,156 @@ document.addEventListener('click',(e)=>{
 // LLM response (not used for control but logged)
 window.onPluginMessage=function(data){ console.log('r1 response',data); };
 
+// ── LINK PREFILL (opened from Lunche Munche "Rate it") ───────────────────
+// A link like ?rr_item=Name&rr_lat=..&rr_lng=..&rr_cat=restaurants starts a new
+// review with the name and pin already filled in. Values are only ever written
+// with textContent, never as HTML.
+let pendingPrefill=null;
+function readLinkPrefill(){
+  try{
+    const p=new URLSearchParams(location.search);
+    const item=(p.get('rr_item')||'').trim().slice(0,120);
+    if(!item) return null;
+    const lat=parseFloat(p.get('rr_lat')), lng=parseFloat(p.get('rr_lng'));
+    const ok=isFinite(lat)&&isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180;
+    return {item,location:ok?{lat,lng,address:item}:null,cat:(p.get('rr_cat')||'').trim().toLowerCase()};
+  }catch(e){ return null; }
+}
+function applyLinkPrefill(){
+  pendingPrefill=readLinkPrefill();
+  if(!pendingPrefill) return;
+  try{ history.replaceState(null,'',location.pathname); }catch(e){}
+  const words=['restaurant','restaurants','food','lunch','dinner','eats','dining'];
+  const lc=c=>(c.label||'').toLowerCase();
+  let cat=null;
+  if(pendingPrefill.cat) cat=registry.find(c=>lc(c)===pendingPrefill.cat);
+  if(!cat) cat=registry.find(c=>words.includes(lc(c)))||registry.find(c=>words.some(w=>lc(c).includes(w)));
+  if(cat) pickCat(cat);
+  else showPrefillHint('pick a category to review '+pendingPrefill.item);
+}
+function showPrefillHint(text){
+  const t=document.createElement('div');
+  t.style.cssText='position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--accent);border-radius:8px;padding:10px 16px;z-index:300;font-family:\'Special Elite\',monospace;color:var(--text);font-size:0.85em;max-width:90vw';
+  t.textContent=text;
+  document.body.appendChild(t);
+  setTimeout(()=>t.remove(),4000);
+}
+function consumeLinkPrefill(){
+  if(!pendingPrefill) return;
+  const p=pendingPrefill; pendingPrefill=null;
+  document.getElementById('item-input').textContent=p.item;
+  document.getElementById('hdr-item-live').textContent=p.item;
+  if(p.location && curCat && curCat.useLocation) curLocation={...p.location};
+}
+
+// ── LUNCHE MUNCHE LINK (sends restaurant reviews to David's sheet) ─────────
+// Off until a connection code is saved in settings. The code holds the sheet
+// receiver's address and a secret, and lives only in this device's storage.
+const LM_WORDS=['restaurant','restaurants','food','lunch','dinner','eats','dining'];
+function lmCfg(){
+  try{ const c=JSON.parse(localStorage.getItem('rr_lm')||'null'); return (c&&c.url&&c.token)?c:null; }catch(e){ return null; }
+}
+function lmParseCode(code){
+  try{
+    let b=String(code||'').trim().replace(/^.*#lm=/,'').replace(/-/g,'+').replace(/_/g,'/');
+    while(b.length%4) b+='=';
+    const raw=atob(b), i=raw.lastIndexOf('|');
+    const url=raw.slice(0,i), token=raw.slice(i+1);
+    if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url) || !/^[a-f0-9]{32,}$/.test(token)) return null;
+    return {url,token};
+  }catch(e){ return null; }
+}
+function lmWants(rec){
+  if(!rec||rec.pending||!rec.item) return false;
+  const lab=(rec.catLabel||'').toLowerCase();
+  return LM_WORDS.some(w=>lab.includes(w));
+}
+function lmPendingIds(){ try{ return JSON.parse(localStorage.getItem('rr_lm_pending')||'[]'); }catch(e){ return []; } }
+function lmSetPending(ids){ try{ localStorage.setItem('rr_lm_pending',JSON.stringify([...new Set(ids)].slice(-200))); }catch(e){} }
+const lmTimers={};
+function lmQueue(id){
+  if(!id||!lmCfg()) return;
+  const rec=savedReviews.find(r=>r.id===id);
+  if(!lmWants(rec)) return;
+  clearTimeout(lmTimers[id]);
+  lmTimers[id]=setTimeout(()=>lmSend(id,false),4000);
+}
+async function lmPost(body){
+  const c=lmCfg(); if(!c) throw new Error('not set up');
+  const resp=await fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...body,token:c.token})});
+  const j=await resp.json();
+  if(!j.ok) throw new Error(j.error||'failed');
+  return j;
+}
+// First photo of the review, redrawn as a plain JPEG (max 1600px). Redrawing drops
+// the camera's hidden data, including where the photo was taken.
+async function lmPhoto(rec){
+  const u=(rec.photoDataUrls&&rec.photoDataUrls[0])||rec.photoDataUrl;
+  if(!u||!/^data:image\//.test(u)) return null;
+  try{
+    const img=await new Promise((ok,bad)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=bad;i.src=u;});
+    const k=Math.min(1,1600/Math.max(img.naturalWidth||1,img.naturalHeight||1));
+    const c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(img.naturalWidth*k)); c.height=Math.max(1,Math.round(img.naturalHeight*k));
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    const out=c.toDataURL('image/jpeg',0.82);
+    return /^data:image\/jpeg;base64,/.test(out)?out:null;
+  }catch(e){ return null; }
+}
+async function lmSend(id,quiet){
+  const rec=savedReviews.find(r=>r.id===id);
+  if(!lmWants(rec)) { lmSetPending(lmPendingIds().filter(x=>x!==id)); return; }
+  const loc=rec.location&&typeof rec.location==='object'?rec.location:null;
+  try{
+    const j=await lmPost({id:rec.id,ts:rec.completedAt||rec.ts,item:rec.item,lat:loc?loc.lat:null,lng:loc?loc.lng:null,
+      note:rec.note||'',grade:rec.grade||'',total:rec.total!=null?rec.total:null,max:rec.max||null,
+      photo:await lmPhoto(rec)});
+    lmSetPending(lmPendingIds().filter(x=>x!==id));
+    if(!quiet) showPrefillHint(j.matched?'sent to Lunche Munche: '+j.name:'sent to your Lunche Munche inbox tab');
+  }catch(e){
+    lmSetPending(lmPendingIds().concat([id]));
+    if(!quiet) showPrefillHint('couldn\u2019t reach Lunche Munche \u2014 will retry');
+  }
+}
+function lmRetryPending(){
+  if(!lmCfg()) return;
+  lmPendingIds().forEach((id,i)=>setTimeout(()=>lmSend(id,true),3000+i*1500));
+}
+function lmApplyHashCode(){
+  const m=/[#&]lm=([\w-]+)/.exec(location.hash||'');
+  if(!m) return;
+  try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){}
+  const c=lmParseCode(m[1]);
+  if(!c){ showPrefillHint('that Lunche Munche link didn\u2019t work'); return; }
+  localStorage.setItem('rr_lm',JSON.stringify(c));
+  showPrefillHint('Lunche Munche connected');
+}
+function openLmModal(){
+  const c=lmCfg();
+  document.getElementById('lm-status').textContent=c?'connected \u2014 restaurant reviews go to your sheet':'not connected';
+  document.getElementById('lm-code-input').value='';
+  document.getElementById('lm-msg').textContent='';
+  document.getElementById('lm-disconnect').style.display=c?'block':'none';
+  document.getElementById('lm-modal').style.display='flex';
+}
+function closeLmModal(){ document.getElementById('lm-modal').style.display='none'; }
+async function saveLmCode(){
+  const c=lmParseCode(document.getElementById('lm-code-input').value);
+  const msg=document.getElementById('lm-msg');
+  if(!c){ msg.textContent='that code doesn\u2019t look right'; return; }
+  localStorage.setItem('rr_lm',JSON.stringify(c));
+  msg.textContent='checking\u2026';
+  try{ await lmPost({ping:true}); msg.textContent='connected'; }
+  catch(e){ msg.textContent='saved, but the sheet didn\u2019t answer: '+e.message; }
+  openLmModal(); document.getElementById('lm-msg').textContent=msg.textContent;
+  renderLmRow();
+}
+function disconnectLm(){ localStorage.removeItem('rr_lm'); localStorage.removeItem('rr_lm_pending'); openLmModal(); renderLmRow(); }
+function renderLmRow(){
+  const el=document.getElementById('lm-row-sub');
+  if(el) el.textContent=lmCfg()?'on \u2014 restaurant reviews also go to your sheet':'off';
+}
+
 // ── INIT ──────────────────────────────────────────────────────────────────
 (async function initApp(){
 registry=loadRegistry();
@@ -6955,6 +7199,10 @@ if(savedReviews.length>=5){
     },1500);
   }
 }
+applyLinkPrefill();
+lmApplyHashCode();
+renderLmRow();
+lmRetryPending();
 })();
 
 if('serviceWorker' in navigator){
