@@ -526,7 +526,7 @@ body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-
     </svg>
   </div>
   <span tabindex="0" style="font-family:'Special Elite',monospace;font-size:1.1em;color:var(--header-text);white-space:nowrap;cursor:pointer" onclick="openStreakCalendar()">Review Radar</span>
-  <span tabindex="0" style="font-size:0.75em;color:var(--header-accent);text-align:right;cursor:pointer" onclick="openChangelog()">v3.30</span>
+  <span tabindex="0" style="font-size:0.75em;color:var(--header-accent);text-align:right;cursor:pointer" onclick="openChangelog()">v3.31</span>
 </div>
 
 <!-- FIRST-RUN WELCOME -->
@@ -3682,6 +3682,9 @@ function closeAchievementsPage(){
 }
 // ── CHANGELOG ─────────────────────────────────────────────────────────────
 const CHANGELOG=[
+{v:'3.31',notes:[
+  'lunche munche \u2014 the \u201csend to lunche munche\u201d button on an opened review now uses the lunche munche icon'
+]},
 {v:'3.30',notes:[
   'lunche munche \u2014 places you start in your lunch sheet (tick have visited, add a note or a last visited date) now show up here as pending reviews with the name, location and note filled in. finish one and the scores go back to that row',
   'each sheet row becomes a draft only once, even if you use review radar in more than one browser',
@@ -7223,6 +7226,7 @@ async function lmSyncDrafts(quiet){
 }
 // Older reviews go one at a time: open one and tap "send to Lunche Munche".
 // Safe to repeat: the sheet keeps the newest date and scores, and inbox rows match by review id.
+const LM_ICON='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACVElEQVR42mNgYGBg2LhlW/SJM+e9GIgE5y9fdtiweWsKAwMDAxMDAwPDi6ePL23duWfDybPnSwlqvngtc8OW3bueP3l0HUWiZ8Kkrr6ps/9fvXl70v///xmxab55937bxJnz/nf19M+GiTHBGHJSEvWM//5cvHrjVu6Dx08W////nwVZ88NHz6ZduX6z8t+vn3dFhQVKMQwICwv7LiLAE//546fPj548i3789NkqmCEPHz9e+PjZs8zPHz585+HgiElMTPwA04fh1Pnz5wfwCgivUVRUYJYSF9vAwMDw/cWr15EPHj5i+PzhbVxcXNxiZPXM6AZs3LjxhruH2/Pfv/64MrOy6jAwMuk+fvTw15tXr8oSEuJnoqvHGlj///9n3rR1+6WfP39pSUlKMbAwM99nYf6vY2Ji8g1dLRMWzXzHTp/d9v3Hb63nz18wXL16jeHh4yeKX7//3vX8+XNRvC74/PmzyI6d+7a/ev3a5Ou3bwwMf3/1MzIzfvnzl6mWn4+PgYeb54qHu6OrmJjYC5geeFTdunVLOi4pe6+kmPAZOQWpOf///ZOuLC+vY2BgYOjrm/Djw8d3X+7cuaO1ctW6k+fOXXU2MtK+g4jjhy+VdPWNH+jqGV/av38/C65U+P//f0Yzc+tjKqqar05fvKjDwMDAwHD//nMFPT39e4pKqg8WLVokRygpr1q1SlRTW/eakrLqi8uXb2owuLh7nmbn4Pw/b+lSJWIz07Jly8QFBIV+aero3mfMzs5Oe/HiDefatSsnMpAAYmIS05g5mLkYKAUALxYLJh0P/3QAAAAASUVORK5CYII='; // Lunche Munche favicon (16px)
 function lmSentIds(){ try{ return JSON.parse(localStorage.getItem('rr_lm_sent')||'[]'); }catch(e){ return []; } }
 function lmMarkSent(id){ try{ const a=lmSentIds().filter(x=>x!==id); a.push(id); localStorage.setItem('rr_lm_sent',JSON.stringify(a.slice(-2000))); }catch(e){} }
 function lmViewBtn(rec){
@@ -7230,14 +7234,18 @@ function lmViewBtn(rec){
   if(!lmCfg()||!lmWants(rec)){ el.style.display='none'; return; }
   el.style.display='block';
   const sent=lmSentIds().includes(rec.id);
-  el.textContent=sent?'\u2713 sent to Lunche Munche \u00b7 send again':'\ud83c\udf74 send to Lunche Munche';
+  el.replaceChildren();
+  const ic=document.createElement('img');
+  ic.src=LM_ICON; ic.alt=''; ic.width=16; ic.height=16;
+  ic.style.cssText='vertical-align:-3px;margin-right:6px;image-rendering:pixelated'+(sent?';opacity:0.55':'');
+  el.append(ic, sent?'\u2713 sent to Lunche Munche \u00b7 send again':'send to Lunche Munche');
   el.style.color=sent?'var(--text-3)':'var(--accent)';
 }
 async function lmSendViewed(){
   const id=viewingReviewId, rec=savedReviews.find(r=>r.id===id);
   const el=document.getElementById('view-lm-btn');
   if(!rec||!lmWants(rec)) return;
-  el.textContent='sending\u2026';
+  el.replaceChildren('sending\u2026');
   await lmSend(id,false);
   lmViewBtn(rec);
 }
