@@ -526,7 +526,7 @@ body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-
     </svg>
   </div>
   <span tabindex="0" style="font-family:'Special Elite',monospace;font-size:1.1em;color:var(--header-text);white-space:nowrap;cursor:pointer" onclick="openStreakCalendar()">Review Radar</span>
-  <span tabindex="0" style="font-size:0.75em;color:var(--header-accent);text-align:right;cursor:pointer" onclick="openChangelog()">v3.33</span>
+  <span tabindex="0" style="font-size:0.75em;color:var(--header-accent);text-align:right;cursor:pointer" onclick="openChangelog()">v3.34</span>
 </div>
 
 <!-- FIRST-RUN WELCOME -->
@@ -3682,6 +3682,9 @@ function closeAchievementsPage(){
 }
 // ── CHANGELOG ─────────────────────────────────────────────────────────────
 const CHANGELOG=[
+{v:'3.34',notes:[
+  'cover photo \u2014 with 2 or more photos, tap the star on a photo to make it the cover. the cover leads the lunche munche post, the lunch list photo and the share image. changing it on a review already sent to lunche munche updates the post'
+]},
 {v:'3.33',notes:[
   'lunche munche \u2014 a review sent to lunche munche now becomes a post on lunchemunche.com right away, laid out like your earlier review radar posts. it carries your stars, the place\u2019s address and up to 6 photos'
 ]},
@@ -5792,15 +5795,7 @@ function viewSavedReview(id){
 
   // show stored photo thumbnails, click any to open full size — the whole set is
   // stashed here so the viewer can swipe within it, scoped to just this review
-  const photoDisplay=document.getElementById('view-photo-display');
-  const urls=(rec.photoDataUrls&&rec.photoDataUrls.length)?rec.photoDataUrls:(rec.photoDataUrl?[rec.photoDataUrl]:[]);
-  currentViewPhotoUrls=urls;
-  if(urls.length){
-    photoDisplay.style.display='flex';
-    photoDisplay.innerHTML=urls.map((u,i)=>`<img src="${u}" style="width:64px;height:64px;object-fit:cover;border-radius:6px;border:0.5px solid var(--border-2);cursor:pointer;flex-shrink:0" onclick="openPhotoViewer(currentViewPhotoUrls,${i})">`).join('');
-  } else {
-    photoDisplay.style.display='none';
-  }
+  renderViewPhotos(rec);
 
   showScreen('s-view');
   preGenerateViewShare(rec); // fire-and-forget — ready well before the user taps share
@@ -6313,6 +6308,7 @@ function renderAttachPreview(){
     rm.onclick=()=>removeAttachedPhotoAt(i);
     cell.appendChild(img);
     cell.appendChild(rm);
+    if(attachedPhotos.length>1) cell.appendChild(coverStar(i===0,()=>setAttachedCover(i)));
     wrap.appendChild(cell);
   });
 }
@@ -6332,6 +6328,61 @@ async function syncPhotosToRecord(rec){
   rec.photoDataUrls=urls.filter(Boolean);
   rec.photoDataUrl=rec.photoDataUrls[0]||null; // legacy field kept in sync for old code paths
   saveSavedReviews(savedReviews);
+}
+
+// Cover photo: the first photo is the cover (top photo of the Lunche Munche post,
+// the lunch list photo and the share image). Tapping the star on another photo moves it first.
+function coverStar(isCover,onPick){
+  const st=document.createElement('span');
+  st.textContent=isCover?'\u2605':'\u2606';
+  st.title=isCover?'cover photo':'make cover photo';
+  st.setAttribute('aria-label',st.title);
+  st.tabIndex=0;
+  st.style.cssText='position:absolute;bottom:1px;left:1px;width:16px;height:16px;line-height:16px;text-align:center;background:'+(isCover?'var(--accent)':'rgba(0,0,0,.65)')+';color:'+(isCover?'#1a1a1a':'#fff')+';border-radius:50%;font-size:10px;cursor:pointer';
+  if(!isCover){ st.onclick=e=>{ e.stopPropagation(); onPick(); }; st.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); onPick(); } }; }
+  return st;
+}
+function setAttachedCover(i){
+  if(i<=0||i>=attachedPhotos.length) return;
+  attachedPhotos.unshift(attachedPhotos.splice(i,1)[0]);
+  renderAttachPreview();
+  preGeneratedFile=null;
+  preGenerateShareFile();
+  syncSavedRecordPrimaryPhoto();
+  if(currentReviewSaved && lmSentIds().includes(currentReviewId)) lmQueue(currentReviewId);
+  showPrefillHint('cover photo set');
+}
+// Same pick on a saved review; a review already sent to Lunche Munche is sent again so its post updates.
+function setViewCover(i){
+  const rec=savedReviews.find(r=>r.id===viewingReviewId);
+  if(!rec||!rec.photoDataUrls||i<=0||i>=rec.photoDataUrls.length) return;
+  rec.photoDataUrls.unshift(rec.photoDataUrls.splice(i,1)[0]);
+  rec.photoDataUrl=rec.photoDataUrls[0];
+  saveSavedReviews(savedReviews);
+  renderViewPhotos(rec);
+  preGenerateViewShare(rec);
+  const sent=lmSentIds().includes(rec.id);
+  if(sent) lmQueue(rec.id);
+  showPrefillHint(sent?'cover photo set \u2014 updating the lunche munche post':'cover photo set');
+}
+function renderViewPhotos(rec){
+  const photoDisplay=document.getElementById('view-photo-display');
+  const urls=(rec.photoDataUrls&&rec.photoDataUrls.length)?rec.photoDataUrls:(rec.photoDataUrl?[rec.photoDataUrl]:[]);
+  currentViewPhotoUrls=urls;
+  if(!urls.length){ photoDisplay.style.display='none'; photoDisplay.innerHTML=''; return; }
+  photoDisplay.style.display='flex';
+  photoDisplay.innerHTML='';
+  urls.forEach((u,i)=>{
+    const cell=document.createElement('div');
+    cell.style.cssText='position:relative;flex-shrink:0;width:64px;height:64px';
+    const img=document.createElement('img');
+    img.src=u;
+    img.style.cssText='width:64px;height:64px;object-fit:cover;border-radius:6px;border:0.5px solid var(--border-2);cursor:pointer';
+    img.onclick=()=>openPhotoViewer(currentViewPhotoUrls,i);
+    cell.appendChild(img);
+    if(urls.length>1) cell.appendChild(coverStar(i===0,()=>setViewCover(i)));
+    photoDisplay.appendChild(cell);
+  });
 }
 
 function removeAttachedPhotoAt(i){
