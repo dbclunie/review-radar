@@ -526,7 +526,7 @@ body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-
     </svg>
   </div>
   <span tabindex="0" style="font-family:'Special Elite',monospace;font-size:1.1em;color:var(--header-text);white-space:nowrap;cursor:pointer" onclick="openStreakCalendar()">Review Radar</span>
-  <span tabindex="0" style="font-size:0.75em;color:var(--header-accent);text-align:right;cursor:pointer" onclick="openChangelog()">v3.31</span>
+  <span tabindex="0" style="font-size:0.75em;color:var(--header-accent);text-align:right;cursor:pointer" onclick="openChangelog()">v3.32</span>
 </div>
 
 <!-- FIRST-RUN WELCOME -->
@@ -3682,6 +3682,9 @@ function closeAchievementsPage(){
 }
 // ── CHANGELOG ─────────────────────────────────────────────────────────────
 const CHANGELOG=[
+{v:'3.32',notes:[
+  'lunche munche \u2014 reviews sent to lunche munche now also carry the category and each score, so they can become blog post drafts on lunchemunche.com'
+]},
 {v:'3.31',notes:[
   'lunche munche \u2014 the \u201csend to lunche munche\u201d button on an opened review now uses the lunche munche icon'
 ]},
@@ -7136,6 +7139,7 @@ async function lmSend(id,quiet){
   try{
     const j=await lmPost({id:rec.id,ts:rec.completedAt||rec.ts,item:rec.item,lat:loc?loc.lat:null,lng:loc?loc.lng:null,
       note:rec.note||'',grade:rec.grade||'',total:rec.total!=null?rec.total:null,max:rec.max||null,
+      cat:rec.catLabel||'',axes:rec.scores&&typeof rec.scores==='object'?rec.scores:null,
       photo:await lmPhoto(rec)});
     lmSetPending(lmPendingIds().filter(x=>x!==id));
     lmMarkSent(id);
