@@ -526,7 +526,7 @@ body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-
     </svg>
   </div>
   <span tabindex="0" style="font-family:'Special Elite',monospace;font-size:1.1em;color:var(--header-text);white-space:nowrap;cursor:pointer" onclick="openStreakCalendar()">Review Radar</span>
-  <span tabindex="0" style="font-size:0.75em;color:var(--header-accent);text-align:right;cursor:pointer" onclick="openChangelog()">v3.29</span>
+  <span tabindex="0" style="font-size:0.75em;color:var(--header-accent);text-align:right;cursor:pointer" onclick="openChangelog()">v3.30</span>
 </div>
 
 <!-- FIRST-RUN WELCOME -->
@@ -1021,6 +1021,7 @@ body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-
     <div id="view-photo-display" style="display:none;margin-top:5px;gap:6px;overflow-x:auto"></div>
   </div>
 
+  <div tabindex="0" id="view-lm-btn" class="btn" style="display:none;margin-top:4px;flex-shrink:0;text-align:center;padding:6px;font-size:0.8em" onclick="lmSendViewed()"></div>
   <div style="margin-top:4px;flex-shrink:0">
     <button class="send-btn" style="width:100%;display:flex;align-items:center;justify-content:center;gap:6px;padding:7px" onclick="shareViewedReview(this)">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="10.6" x2="15.4" y2="6.4"/><line x1="8.6" y1="13.4" x2="15.4" y2="17.6"/></svg>
@@ -1207,11 +1208,15 @@ body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-
 <div id="lm-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:460;align-items:center;justify-content:center;padding:20px">
   <div style="background:var(--surface);border:0.5px solid var(--border-2);border-radius:10px;padding:20px;max-width:320px;width:100%">
     <div style="color:var(--text);font-size:1.05em;font-weight:bold;text-align:center;margin-bottom:4px">Lunche Munche link</div>
-    <div style="color:var(--text-2);font-size:0.78em;text-align:center;margin-bottom:8px;line-height:1.5">finished reviews in a restaurant or food category also mark the place visited in your Lunche Munche sheet, with the date, note and grade.</div>
+    <div style="color:var(--text-2);font-size:0.78em;text-align:center;margin-bottom:8px;line-height:1.5">finished reviews in a restaurant or food category also mark the place visited in your Lunche Munche sheet, with the date, note and grade. places you start in the sheet show up here as pending reviews.</div>
     <div id="lm-status" style="text-align:center;font-size:0.72em;color:var(--accent);margin-bottom:10px"></div>
     <input id="lm-code-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="paste your connection link or code" style="width:100%;box-sizing:border-box;background:var(--surface-2);border:0.5px solid var(--border-2);border-radius:6px;padding:8px;color:var(--text);font-family:'Special Elite',monospace;font-size:0.78em">
     <div id="lm-msg" style="font-size:0.7em;color:var(--text-3);text-align:center;min-height:1.2em;margin:6px 0"></div>
     <div tabindex="0" class="btn" style="text-align:center" onclick="saveLmCode()">connect</div>
+    <div id="lm-extra" style="display:none">
+      <div tabindex="0" class="btn" style="text-align:center;margin-top:8px" onclick="lmSyncDrafts(false)">get drafts from sheet</div>
+      <div style="color:var(--text-3);font-size:0.7em;text-align:center;margin-top:8px;line-height:1.4">to send an older review, open it and tap <b>send to Lunche Munche</b>.</div>
+    </div>
     <div tabindex="0" id="lm-disconnect" style="display:none;text-align:center;padding:8px;color:var(--bad);font-size:0.78em;cursor:pointer" onclick="disconnectLm()">disconnect</div>
     <div tabindex="0" style="text-align:center;padding:10px;color:var(--text-4);font-size:0.8em;margin-top:4px;cursor:pointer" onclick="closeLmModal()">close</div>
   </div>
@@ -3014,7 +3019,8 @@ function completePendingReview(id){
   currentReviewId=null;
   editingReviewId=null;
   completingPendingId=id;
-  pendingExpectedScores={...rec.expectedScores};
+  pendingExpectedScores=rec.expectedScores?{...rec.expectedScores}:null;
+  if(rec.fromSheet){ curNote=rec.note||''; curLocation=rec.location?{...rec.location}:null; }
   dialPass='actual';
   document.getElementById('hdr-item-cat').textContent=curCat.label.toUpperCase();
   document.getElementById('hdr-dial-item').textContent=curItem;
@@ -3676,6 +3682,13 @@ function closeAchievementsPage(){
 }
 // ── CHANGELOG ─────────────────────────────────────────────────────────────
 const CHANGELOG=[
+{v:'3.30',notes:[
+  'lunche munche \u2014 places you start in your lunch sheet (tick have visited, add a note or a last visited date) now show up here as pending reviews with the name, location and note filled in. finish one and the scores go back to that row',
+  'each sheet row becomes a draft only once, even if you use review radar in more than one browser',
+  'lunche munche \u2014 older restaurant and food reviews go one at a time: open a review and tap \u201csend to lunche munche\u201d. only reviews you finish after connecting are sent on their own. older reviews never overwrite newer dates or scores, and ones that don\u2019t match a listed place wait in the sheet\u2019s inbox tab, where you can tick add to list',
+  'lunche munche link screen \u2014 new \u201cget drafts from sheet\u201d button (drafts are also checked when you open the app)',
+  'fixed blip \u201cyour reviews nearby\u201d \u2014 it read the wrong location field, so saved restaurants never showed up as nearby'
+]},
 {v:'3.29',notes:[
   'lunche munche link \u2014 open your private lunch site link once to connect it, then reviews you save are sent to your lunch list automatically (grade, score, last visited, dish note)',
   'lunche munche \u2014 your first photo of the review goes with it (location data removed), so the lunch site shows your own photo before any web photo',
@@ -4075,8 +4088,9 @@ function blipRebuild(){
     // pool 2: require a stored location within radius
     if(radiusM!==null){
       const rec=savedReviews.find(r=>r.id===d.recordId);
-      if(!rec||!rec.location||rec.location.lat==null||rec.location.lon==null) return false;
-      return haversineM(blipUserLat,blipUserLon,rec.location.lat,rec.location.lon)<=radiusM;
+      const rl=rec&&rec.location, rlon=rl?(rl.lng!=null?rl.lng:rl.lon):null;
+      if(!rl||rl.lat==null||rlon==null) return false;
+      return haversineM(blipUserLat,blipUserLon,rl.lat,rlon)<=radiusM;
     }
     return true;
   });
@@ -5519,7 +5533,7 @@ function renderSavedReviewsList(){
     let scoreBadge='';
     if(rec.pending){
       scoreBadge=`<span style="color:var(--accent);font-weight:bold;white-space:nowrap;border:1px solid var(--accent);border-radius:4px;padding:0 5px;font-size:0.8em">pending</span>
-        <span style="color:var(--text-4);font-size:0.8em;margin-left:5px">tap to finish</span>`;
+        <span style="color:var(--text-4);font-size:0.8em;margin-left:5px">${rec.fromSheet?'from your sheet \u00b7 ':''}tap to finish</span>`;
     } else if(rec.mode==='review'){
       const gr=grade(rec.total,rec.max);
       scoreBadge=`<span style="color:${gr.col};font-weight:bold;white-space:nowrap">${rec.total}/${rec.max}</span>
@@ -5699,6 +5713,7 @@ function viewSavedReview(id){
   const rec=savedReviews.find(r=>r.id===id);
   if(!rec) return;
   viewingReviewId=id;
+  lmViewBtn(rec);
 
   document.getElementById('hdr-view-cat').textContent=rec.catLabel.toUpperCase();
   document.getElementById('hdr-view-item').textContent=rec.item||'';
@@ -7083,6 +7098,9 @@ function lmQueue(id){
   if(!id||!lmCfg()) return;
   const rec=savedReviews.find(r=>r.id===id);
   if(!lmWants(rec)) return;
+  const since=localStorage.getItem('rr_lm_since')||'';
+  const when=String(rec.completedAt||'')>String(rec.id)?String(rec.completedAt):String(rec.id);
+  if(!lmSentIds().includes(id) && when<since) return;
   clearTimeout(lmTimers[id]);
   lmTimers[id]=setTimeout(()=>lmSend(id,false),4000);
 }
@@ -7117,12 +7135,14 @@ async function lmSend(id,quiet){
       note:rec.note||'',grade:rec.grade||'',total:rec.total!=null?rec.total:null,max:rec.max||null,
       photo:await lmPhoto(rec)});
     lmSetPending(lmPendingIds().filter(x=>x!==id));
+    lmMarkSent(id);
     if(!quiet) showPrefillHint(j.matched?'sent to Lunche Munche: '+j.name:'sent to your Lunche Munche inbox tab');
   }catch(e){
     lmSetPending(lmPendingIds().concat([id]));
     if(!quiet) showPrefillHint('couldn\u2019t reach Lunche Munche \u2014 will retry');
   }
 }
+function lmSetSince(){ if(!localStorage.getItem('rr_lm_since')) localStorage.setItem('rr_lm_since',new Date().toISOString()); }
 function lmRetryPending(){
   if(!lmCfg()) return;
   lmPendingIds().forEach((id,i)=>setTimeout(()=>lmSend(id,true),3000+i*1500));
@@ -7134,6 +7154,7 @@ function lmApplyHashCode(){
   const c=lmParseCode(m[1]);
   if(!c){ showPrefillHint('that Lunche Munche link didn\u2019t work'); return; }
   localStorage.setItem('rr_lm',JSON.stringify(c));
+  lmSetSince();
   showPrefillHint('Lunche Munche connected');
 }
 function openLmModal(){
@@ -7142,6 +7163,7 @@ function openLmModal(){
   document.getElementById('lm-code-input').value='';
   document.getElementById('lm-msg').textContent='';
   document.getElementById('lm-disconnect').style.display=c?'block':'none';
+  document.getElementById('lm-extra').style.display=c?'block':'none';
   document.getElementById('lm-modal').style.display='flex';
 }
 function closeLmModal(){ document.getElementById('lm-modal').style.display='none'; }
@@ -7150,13 +7172,78 @@ async function saveLmCode(){
   const msg=document.getElementById('lm-msg');
   if(!c){ msg.textContent='that code doesn\u2019t look right'; return; }
   localStorage.setItem('rr_lm',JSON.stringify(c));
+  lmSetSince();
   msg.textContent='checking\u2026';
   try{ await lmPost({ping:true}); msg.textContent='connected'; }
   catch(e){ msg.textContent='saved, but the sheet didn\u2019t answer: '+e.message; }
   openLmModal(); document.getElementById('lm-msg').textContent=msg.textContent;
   renderLmRow();
 }
-function disconnectLm(){ localStorage.removeItem('rr_lm'); localStorage.removeItem('rr_lm_pending'); openLmModal(); renderLmRow(); }
+function disconnectLm(){ localStorage.removeItem('rr_lm'); localStorage.removeItem('rr_lm_pending'); localStorage.removeItem('rr_lm_since'); openLmModal(); renderLmRow(); }
+// Sheet rows you started (visited ticked, a note or a date, no review yet) become pending
+// reviews here. Each row is claimed in the sheet first, so it is drafted only once.
+function lmFoodCat(){
+  const food=registry.filter(c=>c.mode==='review'&&LM_WORDS.some(w=>(c.label||'').toLowerCase().includes(w)));
+  return food.find(c=>/restaurant/i.test(c.label))||food[0]||null;
+}
+let lmDraftBusy=false, lmDraftLast=0;
+async function lmSyncDrafts(quiet){
+  const c=lmCfg(); if(!c||lmDraftBusy) return;
+  const msg=quiet?null:document.getElementById('lm-msg');
+  const cat=lmFoodCat();
+  if(!cat){ if(msg) msg.textContent='make a restaurant or food category first'; return; }
+  lmDraftBusy=true; lmDraftLast=Date.now();
+  if(msg) msg.textContent='checking your sheet\u2026';
+  let made=0;
+  try{
+    const resp=await fetch(`${c.url}?action=drafts&token=${encodeURIComponent(c.token)}`);
+    const j=await resp.json();
+    if(!j.ok) throw new Error(j.error||'failed');
+    for(const d of (j.drafts||[])){
+      const key='lmd:'+d.tab+':'+d.name+':'+d.lat+','+d.lng;
+      if(savedReviews.some(r=>r.lmKey===key)) continue;
+      const id=new Date(Date.now()+made).toISOString();
+      let cl;
+      try{ cl=await lmPost({claim:true,id,tab:d.tab,name:d.name,lat:d.lat,lng:d.lng}); }catch(e){ continue; }
+      if(!cl.claimed) continue;
+      savedReviews.unshift({
+        id, ts:id, catId:cat.id, catLabel:cat.label, mode:cat.mode, axes:[...cat.axes], stars:!!cat.stars,
+        pending:true, fromSheet:true, lmKey:key, expectedScores:null, scores:null,
+        item:d.name, scoreText:'pending', note:d.note?String(d.note).slice(0,255):null,
+        location:(d.lat!=null&&d.lng!=null)?{lat:d.lat,lng:d.lng}:null, photoDataUrls:[], photoDataUrl:null
+      });
+      made++;
+    }
+    if(made){ saveSavedReviews(savedReviews); renderSavedReviewsList(); }
+    if(msg) msg.textContent=made?`${made} new draft${made>1?'s':''} from your sheet`:'no new drafts in your sheet';
+    else if(made) showPrefillHint(`${made} new draft${made>1?'s':''} from your lunch sheet`);
+  }catch(e){
+    if(msg) msg.textContent='couldn\u2019t reach your sheet: '+e.message;
+  }finally{ lmDraftBusy=false; }
+}
+// Older reviews go one at a time: open one and tap "send to Lunche Munche".
+// Safe to repeat: the sheet keeps the newest date and scores, and inbox rows match by review id.
+function lmSentIds(){ try{ return JSON.parse(localStorage.getItem('rr_lm_sent')||'[]'); }catch(e){ return []; } }
+function lmMarkSent(id){ try{ const a=lmSentIds().filter(x=>x!==id); a.push(id); localStorage.setItem('rr_lm_sent',JSON.stringify(a.slice(-2000))); }catch(e){} }
+function lmViewBtn(rec){
+  const el=document.getElementById('view-lm-btn'); if(!el) return;
+  if(!lmCfg()||!lmWants(rec)){ el.style.display='none'; return; }
+  el.style.display='block';
+  const sent=lmSentIds().includes(rec.id);
+  el.textContent=sent?'\u2713 sent to Lunche Munche \u00b7 send again':'\ud83c\udf74 send to Lunche Munche';
+  el.style.color=sent?'var(--text-3)':'var(--accent)';
+}
+async function lmSendViewed(){
+  const id=viewingReviewId, rec=savedReviews.find(r=>r.id===id);
+  const el=document.getElementById('view-lm-btn');
+  if(!rec||!lmWants(rec)) return;
+  el.textContent='sending\u2026';
+  await lmSend(id,false);
+  lmViewBtn(rec);
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'&&Date.now()-lmDraftLast>120000) lmSyncDrafts(true);
+});
 function renderLmRow(){
   const el=document.getElementById('lm-row-sub');
   if(el) el.textContent=lmCfg()?'on \u2014 restaurant reviews also go to your sheet':'off';
@@ -7202,7 +7289,9 @@ if(savedReviews.length>=5){
 applyLinkPrefill();
 lmApplyHashCode();
 renderLmRow();
+if(lmCfg()) lmSetSince();
 lmRetryPending();
+setTimeout(()=>lmSyncDrafts(true),2500);
 })();
 
 if('serviceWorker' in navigator){
