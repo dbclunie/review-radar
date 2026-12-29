@@ -526,7 +526,7 @@ body{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-
     </svg>
   </div>
   <span tabindex="0" style="font-family:'Special Elite',monospace;font-size:1.1em;color:var(--header-text);white-space:nowrap;cursor:pointer" onclick="openStreakCalendar()">Review Radar</span>
-  <span tabindex="0" style="font-size:0.75em;color:var(--header-accent);text-align:right;cursor:pointer" onclick="openChangelog()">v3.34</span>
+  <span tabindex="0" style="font-size:0.75em;color:var(--header-accent);text-align:right;cursor:pointer" onclick="openChangelog()">v3.35</span>
 </div>
 
 <!-- FIRST-RUN WELCOME -->
@@ -3682,6 +3682,10 @@ function closeAchievementsPage(){
 }
 // ── CHANGELOG ─────────────────────────────────────────────────────────────
 const CHANGELOG=[
+{v:'3.35',notes:[
+  'photo check \u2014 before a review goes to lunche munche, you pick the food photo that leads the post, and it asks whether to blur faces. faces are found and blurred on your phone. tap a photo to add one it missed or remove one',
+  'lunche munche \u2014 no more 6 photo limit, every photo goes, and larger than before. photos added right after saving a review go too'
+]},
 {v:'3.34',notes:[
   'cover photo \u2014 with 2 or more photos, tap the star on a photo to make it the cover. the cover leads the lunche munche post, the lunch list photo and the share image. changing it on a review already sent to lunche munche updates the post'
 ]},
@@ -6287,6 +6291,7 @@ function handlePhotoSelect(e){
   // Keep the saved record's primary photo in sync (first attached photo — the
   // record itself still stores one photo; all attached photos go out when sharing).
   syncSavedRecordPrimaryPhoto();
+  if(currentReviewSaved) lmQueue(currentReviewId);
 }
 
 function renderAttachPreview(){
@@ -7171,37 +7176,210 @@ async function lmPost(body){
   if(!j.ok) throw new Error(j.error||'failed');
   return j;
 }
-// First photo of the review, redrawn as a plain JPEG (max 1600px). Redrawing drops
-// the camera's hidden data, including where the photo was taken.
-async function lmPhoto(rec,i){
-  const u=(rec.photoDataUrls&&rec.photoDataUrls[i||0])||(!i&&rec.photoDataUrl);
-  if(!u||!/^data:image\//.test(u)) return null;
-  try{
-    const img=await new Promise((ok,bad)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=bad;i.src=u;});
-    const k=Math.min(1,1600/Math.max(img.naturalWidth||1,img.naturalHeight||1));
-    const c=document.createElement('canvas');
-    c.width=Math.max(1,Math.round(img.naturalWidth*k)); c.height=Math.max(1,Math.round(img.naturalHeight*k));
-    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-    const out=c.toDataURL('image/jpeg',0.82);
-    return /^data:image\/jpeg;base64,/.test(out)?out:null;
-  }catch(e){ return null; }
+// Each photo redrawn as a plain JPEG. Redrawing drops the camera's hidden data,
+// including where the photo was taken. Faces you approved for blurring are blurred
+// here, on this device, before anything is sent.
+function lmUrls(rec){ return (rec.photoDataUrls&&rec.photoDataUrls.length)?rec.photoDataUrls:(rec.photoDataUrl?[rec.photoDataUrl]:[]); }
+function lmKey(u){ return u.length+':'+u.slice(-32); }
+function lmLoadImg(u){ return new Promise((ok,bad)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=bad;i.src=u;}); }
+function lmBlurFaces(ctx,W,H,faces){
+  for(const f of faces){
+    const x=Math.max(0,f[0]*W), y=Math.max(0,f[1]*H), w=Math.min(W-x,f[2]*W), h=Math.min(H-y,f[3]*H);
+    if(w<2||h<2) continue;
+    const t=document.createElement('canvas'); t.width=4; t.height=5;
+    const s=document.createElement('canvas'); s.width=16; s.height=20;
+    const sc=s.getContext('2d'); sc.imageSmoothingQuality='high'; sc.drawImage(ctx.canvas,x,y,w,h,0,0,16,20);
+    const tc=t.getContext('2d'); tc.imageSmoothingQuality='high'; tc.drawImage(s,0,0,4,5);
+    ctx.save(); ctx.beginPath(); ctx.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,Math.PI*2); ctx.clip();
+    ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality='high'; ctx.drawImage(t,0,0,4,5,x,y,w,h); ctx.restore();
+  }
 }
-// Up to 6 photos for the blog post (each redrawn the same way, so no hidden location data).
-async function lmPhotos(rec){
-  const n=Math.min(6,(rec.photoDataUrls||[]).length||(rec.photoDataUrl?1:0)), out=[];
-  for(let i=0;i<n;i++){ const p=await lmPhoto(rec,i); if(p) out.push(p); }
+async function lmPhoto(u,faces,maxPx){
+  if(!u||!/^data:image\//.test(u)) return null;
+  const img=await lmLoadImg(u);
+  const k=Math.min(1,maxPx/Math.max(img.naturalWidth||1,img.naturalHeight||1));
+  const c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(img.naturalWidth*k)); c.height=Math.max(1,Math.round(img.naturalHeight*k));
+  const ctx=c.getContext('2d'); ctx.drawImage(img,0,0,c.width,c.height);
+  lmBlurFaces(ctx,c.width,c.height,faces||[]);
+  const out=c.toDataURL('image/jpeg',0.85);
+  c.width=c.height=1;
+  if(!/^data:image\/jpeg;base64,/.test(out)) throw new Error('photo could not be prepared');
   return out;
+}
+// Every photo goes, however many there are. Very large sets are sent smaller so the whole set still fits.
+async function lmPhotos(rec){
+  const p=rec.lmPrep||{}, urls=lmUrls(rec);
+  for(const px of [2576,1600,1200]){
+    const out=[]; let size=0;
+    for(const u of urls){ const o=await lmPhoto(u,p.blur&&p.faces?p.faces[lmKey(u)]:null,px); if(o){ out.push(o); size+=o.length; } }
+    if(size<40e6||px===1200) return out;
+  }
+}
+// ── PHOTO CHECK (before a review goes to Lunche Munche) ───────────────────
+// Asks which photo of the food leads the post, and whether to blur faces.
+// The answers are kept with the review, so a retry or re-send doesn't ask again unless photos were added.
+function lmPrepOk(rec){
+  const urls=lmUrls(rec); if(!urls.length) return true;
+  const p=rec.lmPrep; return !!(p&&p.keys&&urls.every(u=>p.keys.includes(lmKey(u))));
+}
+let lmFaceLib=null;
+function lmLoadFaceLib(){
+  if(!lmFaceLib) lmFaceLib=(async()=>{
+    if(!window.faceapi) await new Promise((ok,bad)=>{const s=document.createElement('script');s.src='./vendor/face/face-api.js';s.onload=ok;s.onerror=()=>{s.remove();bad(new Error('offline'));};document.head.appendChild(s);});
+    await faceapi.tf.ready();
+    await faceapi.nets.ssdMobilenetv1.loadFromUri('./vendor/face');
+  })().catch(e=>{ lmFaceLib=null; throw e; });
+  return lmFaceLib;
+}
+// Looks at the whole photo and at overlapping close-ups, so small faces in the background are found too.
+// Food can look like a face to it, so an unsure hit only counts if a second, closer look agrees.
+async function lmFindFaces(u,stopped){
+  const img=await lmLoadImg(u), k=Math.min(1,2576/Math.max(img.naturalWidth,img.naturalHeight));
+  const W=img.naturalWidth*k, H=img.naturalHeight*k, L=Math.max(W,H);
+  const look=async(x,y,T,min)=>{
+    const c=document.createElement('canvas'), S=T>900?1024:Math.round(Math.max(T,512)); c.width=c.height=S;
+    c.getContext('2d').drawImage(img,x/k,y/k,T/k,T/k,0,0,S,S);
+    const found=await faceapi.detectAllFaces(c,new faceapi.SsdMobilenetv1Options({minConfidence:min}));
+    await new Promise(r=>setTimeout(r,0));
+    const q=T/S;
+    return found.map(d=>({s:d.score,b:[x+d.box.x*q,y+d.box.y*q,d.box.width*q,d.box.height*q]}))
+      .filter(h=>{ const [,,w,z]=h.b; return w>=16&&z/w>0.8&&z/w<2.4&&z<L*0.5; });
+  };
+  const same=(a,b)=>{ const w=Math.min(a[0]+a[2],b[0]+b[2])-Math.max(a[0],b[0]), h=Math.min(a[1]+a[3],b[1]+b[3])-Math.max(a[1],b[1]); return w>0&&h>0&&w*h/(a[2]*a[3]+b[2]*b[3]-w*h)>0.35; };
+  const passes=[];
+  for(const T of (L>1000?[L,900]:[L])){
+    const hits=[];
+    for(let y=0;;y+=T*0.7){
+      for(let x=0;;x+=T*0.7){ if(stopped()) return []; hits.push(...await look(x,y,T,0.2)); if(x+T>=W) break; }
+      if(y+T>=H) break;
+    }
+    passes.push(hits);
+  }
+  const all=passes.flat().sort((a,b)=>b.s-a.s), keep=[];
+  for(const h of all){
+    if(stopped()) return [];
+    const [x,y,w,z]=h.b, cx=x+w/2, cy=y+z/2;
+    if(keep.some(o=>same(o,h.b)||(cx>o[0]&&cx<o[0]+o[2]&&cy>o[1]&&cy<o[1]+o[3]))) continue;
+    let sure=h.s>=0.8;
+    if(!sure) for(const m of [9,7]){
+      const T=Math.max(300,z*m);
+      if((await look(cx-T/2,cy-T/2,T,0.3)).some(v=>same(v.b,h.b))){ sure=true; break; }
+    }
+    if(sure) keep.push(h.b);
+  }
+  return keep.map(([x,y,w,z])=>[(x-w*0.3)/W,(y-z*0.3)/H,w*1.6/W,z*1.6/H]);
+}
+let lmCheckOpen=null;
+function lmEl(tag,css,text){ const e=document.createElement(tag); e.style.cssText=css||''; if(text!=null) e.textContent=text; return e; }
+function lmBtn(text,fn,css){ const b=lmEl('div','text-align:center;padding:10px;margin-top:8px;'+(css||''),text); b.className='btn'; b.tabIndex=0; b.setAttribute('role','button'); b.onclick=fn; b.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); fn(); } }; return b; }
+function lmCircles(wrap,faces){
+  wrap.querySelectorAll('.lm-face').forEach(e=>e.remove());
+  faces.forEach(f=>{ const c=lmEl('div',`position:absolute;left:${f[0]*100}%;top:${f[1]*100}%;width:${f[2]*100}%;height:${f[3]*100}%;border:2px solid var(--accent);background:rgba(0,0,0,.45);border-radius:50%;box-sizing:border-box;pointer-events:none`); c.className='lm-face'; wrap.appendChild(c); });
+}
+// Returns true when the review may be sent, false for "not now".
+function lmPhotoCheck(rec){
+  if(lmCheckOpen) lmCheckOpen(false);
+  return new Promise(resolve=>{
+    const urls=lmUrls(rec).slice(), keys=urls.map(lmKey), old=(rec.lmPrep&&rec.lmPrep.faces)||{};
+    const faces=keys.map(k=>(old[k]||[]).slice());
+    let main=urls.length===1?0:-1, busy=true, done=false;
+    const bg=lmEl('div','position:fixed;inset:0;background:var(--bg);z-index:470;overflow-y:auto;padding:18px;box-sizing:border-box;font-family:\'Special Elite\',monospace;color:var(--text)');
+    bg.id='lm-check'; bg.setAttribute('role','dialog'); bg.setAttribute('aria-label','photo check');
+    const box=lmEl('div','max-width:440px;margin:0 auto'); bg.appendChild(box);
+    box.appendChild(lmEl('div','text-align:center;font-weight:bold;color:var(--accent-light)','before it goes to Lunche Munche'));
+    const ask=lmEl('div','text-align:center;font-size:0.8em;color:var(--text-2);margin:8px 0;line-height:1.5'); box.appendChild(ask);
+    const grid=lmEl('div','display:grid;grid-template-columns:repeat(3,1fr);gap:8px'); box.appendChild(grid);
+    const stat=lmEl('div','text-align:center;font-size:0.78em;color:var(--text-2);margin:12px 0 4px;line-height:1.5'); stat.setAttribute('aria-live','polite'); box.appendChild(stat);
+    const acts=lmEl('div',''); box.appendChild(acts);
+    const cells=urls.map((u,i)=>{
+      const cell=lmEl('div','position:relative;border-radius:6px;overflow:hidden;border:2px solid var(--border-2);aspect-ratio:1;cursor:pointer;background:#000;display:flex;align-items:center;justify-content:center');
+      cell.tabIndex=0; cell.setAttribute('role','button'); cell.setAttribute('aria-label','photo '+(i+1)+', tap to check faces');
+      const w=lmEl('div','position:relative;display:inline-block;line-height:0;max-width:100%;max-height:100%'), im=lmEl('img','display:block;max-width:100%;max-height:140px'); im.src=u; im.alt=''; w.appendChild(im); cell.appendChild(w);
+      const st=lmEl('div','position:absolute;left:4px;bottom:4px;width:30px;height:30px;line-height:30px;text-align:center;border-radius:50%;font-size:17px'); st.tabIndex=0; st.setAttribute('role','button');
+      st.onclick=e=>{ e.stopPropagation(); main=i; ask.style.color='var(--text-2)'; draw(); }; st.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); e.stopPropagation(); main=i; draw(); } };
+      cell.appendChild(st); cell.onclick=()=>edit(i); cell.onkeydown=e=>{ if(e.key==='Enter') edit(i); };
+      grid.appendChild(cell); return {cell,w,st};
+    });
+    function finish(ok,blur){
+      if(done) return; done=true; lmCheckOpen=null; bg.remove();
+      if(ok){
+        const f={}; keys.forEach((k,i)=>{ if(faces[i].length) f[k]=faces[i]; });
+        rec.lmPrep={keys,faces:f,blur:!!blur};
+        if(main>0&&rec.photoDataUrls){
+          rec.photoDataUrls.unshift(rec.photoDataUrls.splice(main,1)[0]); rec.photoDataUrl=rec.photoDataUrls[0];
+          if(currentReviewSaved&&currentReviewId===rec.id&&attachedPhotos.length===urls.length){ attachedPhotos.unshift(attachedPhotos.splice(main,1)[0]); renderAttachPreview(); preGeneratedFile=null; preGenerateShareFile(); }
+          if(viewingReviewId===rec.id) renderViewPhotos(rec);
+        }
+        saveSavedReviews(savedReviews);
+      }
+      resolve(ok);
+    }
+    lmCheckOpen=finish;
+    function draw(){
+      ask.textContent=urls.length>1?(main<0?'tap the star on a photo of the food. it leads the post':'main photo picked \u2014 the food leads the post'):'one photo, it leads the post';
+      cells.forEach((c,i)=>{ const on=i===main; c.cell.style.borderColor=on?'var(--accent)':'var(--border-2)'; c.st.textContent=on?'\u2605':'\u2606'; c.st.style.background=on?'var(--accent)':'rgba(0,0,0,.7)'; c.st.style.color=on?'#1a1a1a':'#fff'; c.st.setAttribute('aria-label',on?'main photo':'make photo '+(i+1)+' the main photo'); lmCircles(c.w,faces[i]); });
+      const n=faces.reduce((a,f)=>a+f.length,0), p=faces.filter(f=>f.length).length;
+      if(!busy) stat.textContent=(failed?'couldn\u2019t check for faces automatically. ':'')+(n?`${n} face${n>1?'s':''} marked in ${p} photo${p>1?'s':''}. blur ${n>1?'them':'it'}?`:'no faces marked.')+' tap a photo to add or remove one, it can miss people looking down or far away.';
+      acts.replaceChildren();
+      const go=blur=>{ if(main<0){ ask.style.color='var(--bad)'; bg.scrollTo(0,0); return; } finish(true,blur); };
+      if(!busy){
+        if(n){ acts.append(lmBtn(`blur ${n} face${n>1?'s':''} and send`,()=>go(true),main<0?'opacity:.5':''),lmBtn('send without blurring',()=>go(false),'font-size:0.8em;opacity:'+(main<0?'.5':'.8'))); }
+        else acts.append(lmBtn('send',()=>go(false),main<0?'opacity:.5':''));
+      }
+      acts.append(lmBtn('not now',()=>finish(false),'border:none;background:none;font-size:0.8em;color:var(--text-3)'));
+    }
+    function edit(i){
+      const e=lmEl('div','position:fixed;inset:0;background:#000;z-index:475;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;gap:10px');
+      e.appendChild(lmEl('div','color:#ddd;font-size:0.8em;text-align:center','tap a face to mark it, tap a circle to remove it'));
+      const w=lmEl('div','position:relative;line-height:0'), im=lmEl('img','display:block;max-width:94vw;max-height:70vh'); im.src=urls[i]; im.alt='photo '+(i+1); w.appendChild(im); e.appendChild(w);
+      let size=0.05; const show=()=>lmCircles(w,faces[i]);
+      w.onclick=ev=>{
+        const r=im.getBoundingClientRect(), x=(ev.clientX-r.left)/r.width, y=(ev.clientY-r.top)/r.height;
+        const hit=faces[i].findIndex(f=>x>f[0]&&x<f[0]+f[2]&&y>f[1]&&y<f[1]+f[3]);
+        if(hit>=0) faces[i].splice(hit,1);
+        else { const d=size*Math.max(r.width,r.height), fw=d/r.width, fh=d*1.25/r.height; faces[i].push([x-fw/2,y-fh/2,fw,fh]); }
+        show();
+      };
+      const resize=k=>{ size=Math.min(0.5,Math.max(0.02,size*k)); const f=faces[i][faces[i].length-1]; if(f){ const cx=f[0]+f[2]/2, cy=f[1]+f[3]/2; f[2]*=k; f[3]*=k; f[0]=cx-f[2]/2; f[1]=cy-f[3]/2; show(); } };
+      const row=lmEl('div','display:flex;gap:8px'); row.append(lmBtn('smaller',()=>resize(0.8)),lmBtn('bigger',()=>resize(1.25)),lmBtn('done',()=>{ e.remove(); draw(); })); e.appendChild(row);
+      bg.appendChild(e); show();
+    }
+    let failed=false;
+    document.body.appendChild(bg); stat.textContent='looking for faces\u2026'; draw();
+    (async()=>{
+      try{
+        await lmLoadFaceLib();
+        for(let i=0;i<urls.length&&!done;i++){
+          stat.textContent=`looking for faces\u2026 ${i+1} of ${urls.length}`;
+          if(rec.lmPrep&&rec.lmPrep.keys&&rec.lmPrep.keys.includes(keys[i])) continue;
+          const f=await lmFindFaces(urls[i],()=>done);
+          f.forEach(b=>{ const cx=b[0]+b[2]/2, cy=b[1]+b[3]/2; if(!faces[i].some(o=>cx>o[0]&&cx<o[0]+o[2]&&cy>o[1]&&cy<o[1]+o[3])) faces[i].push(b); });
+          lmCircles(cells[i].w,faces[i]);
+        }
+      }catch(e){ failed=true; }
+      busy=false; if(!done) draw();
+    })();
+  });
 }
 async function lmSend(id,quiet){
   const rec=savedReviews.find(r=>r.id===id);
   if(!lmWants(rec)) { lmSetPending(lmPendingIds().filter(x=>x!==id)); return; }
+  if(!lmPrepOk(rec)){
+    // Nothing is sent until the photos are checked. A background retry never pops up the check.
+    lmSetPending(lmPendingIds().concat([id]));
+    if(quiet){ showPrefillHint(rec.item+' is waiting for its photo check \u2014 open it and tap send to Lunche Munche'); return; }
+    if(!await lmPhotoCheck(rec)){ if(!lmCheckOpen) showPrefillHint('not sent \u2014 open the review and tap send to Lunche Munche when ready'); return; }
+    showPrefillHint('sending to Lunche Munche\u2026');
+  }
   const loc=rec.location&&typeof rec.location==='object'?rec.location:null;
   try{
+    const pics=await lmPhotos(rec);
     const j=await lmPost({id:rec.id,ts:rec.completedAt||rec.ts,item:rec.item,lat:loc?loc.lat:null,lng:loc?loc.lng:null,
       note:rec.note||'',grade:rec.grade||'',total:rec.total!=null?rec.total:null,max:rec.max||null,
       cat:rec.catLabel||'',axes:rec.scores&&typeof rec.scores==='object'?rec.scores:null,
       stars:rec.stars&&rec.curStars?rec.curStars:null,address:loc&&loc.address?String(loc.address):'',
-      photo:await lmPhoto(rec),photos:await lmPhotos(rec)});
+      photo:pics[0]||null,photos:pics});
     lmSetPending(lmPendingIds().filter(x=>x!==id));
     lmMarkSent(id);
     if(!quiet) showPrefillHint(j.matched?'sent to Lunche Munche: '+j.name:'sent to your Lunche Munche inbox tab');
